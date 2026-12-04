@@ -1,80 +1,55 @@
+import { fetchJson } from '../utils/fetchJson'
 
-export const fetchNHLGamePks = async () => {
-  const url = 'https://api-web.nhle.com/v1/club-schedule-season/STL/20252026'
-  const response = await fetch(url)
-  const data = await response.json()
+const TEAM = 'STL'
 
-  const games = data.games
-      .sort(
-        (a: any, b: any) =>
-          new Date(a.gameDate).valueOf() -
-          new Date(b.gameDate).valueOf()
-      )
+// "now" resolves to the current season, so this doesn't need updating each fall.
+const SCHEDULE_URL = `https://api-web.nhle.com/v1/club-schedule-season/${TEAM}/now`
 
-    // console.dir(games, { depth: null })
+export interface NHLGameIds {
+  nhlLastId: number | null
+  nhlLiveId: number | null
+  nhlNextId: number | null
+}
 
-  // let livePk: number | null = null
+export const fetchNHLGamePks = async (): Promise<NHLGameIds> => {
+  const data = await fetchJson(SCHEDULE_URL)
+
+  // Copy before sorting so the response array isn't mutated.
+  // startTimeUTC is exact; gameDate has no time and can tie.
+  const games: any[] = [...(data.games ?? [])].sort(
+    (a: any, b: any) =>
+      new Date(a.startTimeUTC).getTime() - new Date(b.startTimeUTC).getTime()
+  )
+
   let nhlLastId: number | null = null
-  // let nextPk: number | null = null
-  // let postponedPk: number | null = null
-
-  // Track the most recent postponed game
-  // let postponedGameDate = 0
-
-  // Track whether a game is currently live
-  // let hasLiveGame = false
-
-  // const now = Date.now()
+  let nhlLiveId: number | null = null
+  let nhlNextId: number | null = null
 
   for (const game of games) {
-    const { gameState } = game
-    // const gameTime = new Date(game.gameDate).getTime()
-
-    switch (gameState) {
+    switch (game.gameState) {
+      // Finished. Games are oldest -> newest, so the last assignment wins.
       case 'FINAL':
-      case 'OVER':
       case 'OFF':
+      case 'OVER':
         nhlLastId = game.id
-        // nhlLastId = 2025021042
         break
 
-      // case 'Postponed':
-      //   // Keep only the most recent postponed game
-      //   if (gameTime > postponedGameDate) {
-      //     postponedGameDate = gameTime
-      //     postponedPk = game.gamePk
-      //   }
-      //   break
+      // In progress. CRIT is a close game late in the 3rd or in OT.
+      case 'LIVE':
+      case 'CRIT':
+        nhlLiveId = game.id
+        break
 
-      // case 'In Progress':
-      // case 'Manager Challenge':
-      // case 'Delayed':
-      //   hasLiveGame = true
-      //   livePk = game.gamePk
-      //   break
-
-      // case 'Scheduled':
-      // case 'Pre-Game':
-      //   if (!nextPk && gameTime >= now) {
-      //     nextPk = game.gamePk
-      //   }
-      //   break
+      // Scheduled or in warmups. Take only the first one, and skip
+      // postponed/cancelled games (gameScheduleState is "PPD", etc.).
+      case 'FUT':
+      case 'PRE':
+        if (!nhlNextId && game.gameScheduleState === 'OK') {
+          nhlNextId = game.id
+        }
+        break
     }
   }
 
-  // Once another game has started, stop exposing the postponed game.
-  // if (hasLiveGame) {
-  //   postponedPk = null
-  // }
-
-  // if (now > (postponedGameDate + 86400000)) {
-  //   postponedPk = null
-  // }
-
-  return {
-    // livePk,
-    nhlLastId,
-    // nextPk,
-    // postponedPk
-  }
+  return { nhlLastId, nhlLiveId, nhlNextId }
 }

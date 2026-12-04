@@ -540,12 +540,12 @@ export class GameService {
       postponedPk
     } = gamePks
 
-    console.log({
-      livePk,
-      lastPk,
-      nextPk,
-      postponedPk
-    })
+    // console.log({
+    //   livePk,
+    //   lastPk,
+    //   nextPk,
+    //   postponedPk
+    // })
 
     this.cache.viewStatus = ViewStatus.Concluded
     this.cache.postponedGame = null
