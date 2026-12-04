@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-03
+
 ### Added
 - fetchNHLGames.ts for fetching the past, upcoming and current (if applicable) game ids
 - nhlEndpoints.ts file to store all NHL related URLs
@@ -47,4 +49,5 @@ Render before NFL support was added.
 - Deployment issues on Render.
 
 [Unreleased]: https://github.com/bnerra/info-ticker-api/compare/v1.0.0...HEAD
+[1.1.0]: https://github.com/bnerra/info-ticker-api/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/bnerra/info-ticker-api/releases/tag/v1.0.0
