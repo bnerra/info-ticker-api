@@ -4,7 +4,7 @@ const nhlStartYear = '2025'
 const nhlEndYear = '2026'
 
 export const nhlEndpoints = {
-  liveFeed: (gameId: number) => `${NHL_API_BASE}/gamecenter/${gameId}/landing`,
+  landing: (gameId: number) => `${NHL_API_BASE}/gamecenter/${gameId}/landing`,
   boxscore: (gameId: number) => `${NHL_API_BASE}/gamecenter/${gameId}/boxscore`,
   playerInfo: (playerId: number) => `${NHL_API_BASE}/player/${playerId}/landing`,
   roster: (teamAbb: number) => `${NHL_API_BASE}/roster/${teamAbb}/current`,

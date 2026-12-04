@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- fetchNHLGames.ts for fetching the past, upcoming and current (if applicable) game ids
+- nhlEndpoints.ts file to store all NHL related URLs
+- NHLGameService.ts for fetching and normalizing NHL game data
+
 ## [1.0.0] - 2026-10-03
 
 First versioned release. Captures the API as it was running in production on
