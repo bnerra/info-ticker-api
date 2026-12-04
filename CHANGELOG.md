@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-03
+## [1.1.1] - 2026-12-03
+### Fixed
+- Regenerated package-lock.json (lockfileVersion mismatch broke Render builds)
 
+## [1.1.0] - 2026-12-03
 ### Added
 - fetchNHLGames.ts for fetching the past, upcoming and current (if applicable) game ids
 - nhlEndpoints.ts file to store all NHL related URLs
