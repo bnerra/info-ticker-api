@@ -260,7 +260,7 @@ export class NHLGameService {
 
     const toLine = (player: any): MatchupLine => ({
       name: player.name.default,
-      summary: `${player.record} ${player.gaa.toFixed(2)} GAA ${player.savePctg.toFixed(3)} SV%`
+      summary: `${player.record} ${player.gaa.toFixed(2)} GAA ${player.savePctg.toFixed(3).replace(/^0/, '')} SV%`
     })
 
     return {
