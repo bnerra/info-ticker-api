@@ -51,6 +51,11 @@ export interface NHLGameOutcome {
   lastPeriodType: string // REG | OT | SO
 }
 
+export interface MatchupLine {
+  name: string
+  summary: string
+}
+
 export interface SkaterLeader {
   name: string
   goals: number
@@ -98,6 +103,8 @@ export interface NHLGamesCache {
   defenseLeaders: TeamSplit<SkaterLeader[]> | null
   goalieSummary: TeamSplit<GoalieLine[]> | null
   periodByPeriod: PeriodByPeriod | null
+  hotSkaters: TeamSplit<MatchupLine[]> | null
+  goalieMatchup: TeamSplit<MatchupLine[]> | null
 }
 
 // ---------------------------------------------------------------------------
@@ -123,6 +130,11 @@ function formatGoalieSummary(player: Omit<GoalieLine, 'summary'>): string {
 
 // Standings only change when games end, so don't re-download them every poll.
 const STANDINGS_TTL_MS = 10 * 60 * 1000 // 10 minutes
+const CATEGORY_LABELS: Record<string, string> = {
+  points: 'PTS',
+  goals: 'G',
+  assists: 'A'
+}
 
 // ---------------------------------------------------------------------------
 // Service
@@ -137,7 +149,9 @@ export class NHLGameService {
     forwardLeaders: null,
     defenseLeaders: null,
     goalieSummary: null,
-    periodByPeriod: null
+    periodByPeriod: null,
+    hotSkaters: null,
+    goalieMatchup: null
   }
 
   private standingsCache: { data: any[]; fetchedAt: number } | null = null
@@ -221,6 +235,38 @@ export class NHLGameService {
 
         return { ...leader, summary: formatSkaterSummary(leader) }
       })
+  }
+
+  getHotSkaters(matchup: any): TeamSplit<MatchupLine[]> | null {
+    const leaders: any[] = matchup?.skaterComparison?.leaders ?? []
+
+    if (!leaders.length) return null
+
+    const toLine = (player: any, category: string): MatchupLine => ({
+      name: player.name.default,
+      summary: `${player.value} ${CATEGORY_LABELS[category] ?? category} (L5)`
+    })
+
+    return {
+      away: leaders.map((leader: any) => toLine(leader.awayLeader, leader.category)),
+      home: leaders.map((leader: any) => toLine(leader.homeLeader, leader.category))
+    }
+  }
+
+  getGoalieMatchup(matchup: any): TeamSplit<MatchupLine[]> | null {
+    const comparison = matchup?.goalieComparison
+
+    if (!comparison) return null
+
+    const toLine = (player: any): MatchupLine => ({
+      name: player.name.default,
+      summary: `${player.record} ${player.gaa.toFixed(2)} GAA ${player.savePctg.toFixed(3)} SV%`
+    })
+
+    return {
+      away: (comparison.awayTeam?.leaders ?? []).map(toLine),
+      home: (comparison.homeTeam?.leaders ?? []).map(toLine)
+    }
   }
 
   getGoalieSummary(goalies: any[] = []): GoalieLine[] {
@@ -366,8 +412,12 @@ export class NHLGameService {
         const landing = await fetchJson(nhlEndpoints.landing(nhlNextId))
 
         this.nhlGameCache.nhlNextGame = this.buildGame(landing, standings)
+        this.nhlGameCache.hotSkaters = this.getHotSkaters(landing.matchup)
+        this.nhlGameCache.goalieMatchup = this.getGoalieMatchup(landing.matchup)
       } else {
         this.nhlGameCache.nhlNextGame = null
+        this.nhlGameCache.hotSkaters = null
+        this.nhlGameCache.goalieMatchup = null
       }
     } catch (err) {
       // Keep serving the last good data rather than crashing the refresh loop.

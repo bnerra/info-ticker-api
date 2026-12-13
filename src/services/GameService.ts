@@ -273,71 +273,71 @@ export class GameService {
     return formatter.format(date)
   }
 
-  async fetchWeatherDateTimeData() {
-    try {
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=38.79&longitude=-90.63&current=temperature_2m,wind_speed_10m,cloud_cover,weather_code&hourly=precipitation_probability&temperature_unit=fahrenheit&wind_speed_unit=mph'
-      const response = await fetch(url)
+  // async fetchWeatherDateTimeData() {
+  //   try {
+  //     const url = 'https://api.open-meteo.com/v1/forecast?latitude=38.79&longitude=-90.63&current=temperature_2m,wind_speed_10m,cloud_cover,weather_code&hourly=precipitation_probability&temperature_unit=fahrenheit&wind_speed_unit=mph'
+  //     const response = await fetch(url)
       
-      if (!response.ok) {
-        throw new Error(`Weather API returned: ${response.status}`)
-      }
+  //     if (!response.ok) {
+  //       throw new Error(`Weather API returned: ${response.status}`)
+  //     }
 
-      const data = await response.json()
+  //     const data = await response.json()
 
-      if (!data.current) {
-        throw new Error('Missing current weather')
-      }
+  //     if (!data.current) {
+  //       throw new Error('Missing current weather')
+  //     }
 
-      const weatherCode = data.current?.weather_code || ''
+  //     const weatherCode = data.current?.weather_code || ''
 
-      const date = new Date()
+  //     const date = new Date()
 
-      const temperature =
-        typeof data.current?.temperature_2m === 'number'
-          ? `${Math.round(data.current?.temperature_2m)}\u00B0F`
-          : '--'
+  //     const temperature =
+  //       typeof data.current?.temperature_2m === 'number'
+  //         ? `${Math.round(data.current?.temperature_2m)}\u00B0F`
+  //         : '--'
 
-      const weatherData = {
-        temperature,
-        weatherCode,
-        forecast: weatherCodeMap[weatherCode] ?? '',
-        date: new Intl.DateTimeFormat('en-GB', {
-          weekday: 'short',
-          month: 'short',
-          day: '2-digit'
-        })
-        .format(date),
-        time: date.toLocaleTimeString('en-US', {
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: true
-        })
-      }
+  //     const weatherData = {
+  //       temperature,
+  //       weatherCode,
+  //       forecast: weatherCodeMap[weatherCode] ?? '',
+  //       date: new Intl.DateTimeFormat('en-GB', {
+  //         weekday: 'short',
+  //         month: 'short',
+  //         day: '2-digit'
+  //       })
+  //       .format(date),
+  //       time: date.toLocaleTimeString('en-US', {
+  //         hour: 'numeric',
+  //         minute: '2-digit',
+  //         hour12: true
+  //       })
+  //     }
 
-      return weatherData
+  //     return weatherData
       
-    } catch (err) {
-      this.logger.error({ err }, 'Current weather data fetch failed.')
+  //   } catch (err) {
+  //     this.logger.error({ err }, 'Current weather data fetch failed.')
 
-      return {
-        temperature: '--',
-        weatherCode: null,
-        forecast: 'Unavailable',
-        date: new Intl.DateTimeFormat('en-GB', {
-          weekday: 'short',
-          month: 'short',
-          day: '2-digit'
-        })
-        .format(new Date()),
-        time: new Date().toLocaleTimeString('en-US', {
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: true
-        }),
-        status: 'Offline',
-      }
-    }
-  }
+  //     return {
+  //       temperature: '--',
+  //       weatherCode: null,
+  //       forecast: 'Unavailable',
+  //       date: new Intl.DateTimeFormat('en-GB', {
+  //         weekday: 'short',
+  //         month: 'short',
+  //         day: '2-digit'
+  //       })
+  //       .format(new Date()),
+  //       time: new Date().toLocaleTimeString('en-US', {
+  //         hour: 'numeric',
+  //         minute: '2-digit',
+  //         hour12: true
+  //       }),
+  //       status: 'Offline',
+  //     }
+  //   }
+  // }
 
   async fetchBattingStats(gamePk: number, team: string): Promise<BattingLeader[]> {
     try {
@@ -521,11 +521,11 @@ export class GameService {
   }
 
   async refresh() {
-    const weatherDateTimeData =
-        await this.fetchWeatherDateTimeData()
-          .catch(() => this.cache.weatherDateTime)
+    // const weatherDateTimeData =
+    //     await this.fetchWeatherDateTimeData()
+    //       .catch(() => this.cache.weatherDateTime)
 
-    this.cache.weatherDateTime = await weatherDateTimeData
+    // this.cache.weatherDateTime = await weatherDateTimeData
 
     //TODO: Implement Error Handling for nhlService
 
