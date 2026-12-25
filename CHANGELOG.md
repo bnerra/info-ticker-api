@@ -6,8 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.2.0] - 2026-12-25
 ### Added
 - add paged scoring summary to NHL cache
+### Fixed
+- fixed period by period labels to correctly show OT and SO
 
 ## [1.1.1] - 2026-12-03
 ### Fixed

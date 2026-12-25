@@ -92,6 +92,7 @@ export interface PeriodByPeriod {
   shootoutSummary?: ShootoutSummary
   home: { name: string; score: number[] }
   away: { name: string; score: number[] }
+  labels: string[]
 }
 
 export interface NHLGamesCache {
@@ -157,10 +158,13 @@ function formatGoalLine(goal: any, periodLabel: string): DisplayLine {
   if (goal.strength === 'pp') tags.push('PP')
   if (goal.strength === 'sh') tags.push('SH')
   if (goal.goalModifier?.includes('empty-net')) tags.push('EN')
-  
+
+  const total = goal.goalsToDate != null ? ` (${goal.goalsToDate})` : ''
+  const time = periodLabel === 'SO' ? null : goal.timeInPeriod
+
   return {
-    name: `${goal.name.default} (${goal.goalsToDate})`,
-    summary: [periodLabel, goal.timeInPeriod, ...tags].join(' ')
+    name: `${goal.name.default}${total}`,
+    summary: [periodLabel, time, ...tags].filter(Boolean).join(' ')
   }
 }
 
@@ -346,10 +350,17 @@ export class NHLGameService {
 
     const homeScore: number[] = []
     const awayScore: number[] = []
+    const labels: string[] = []
 
     for (const period of scoring) {
       let homeGoals = 0
       let awayGoals = 0
+
+      labels.push(
+        period.periodDescriptor.periodType === 'REG'
+          ? String(period.periodDescriptor.number)
+          : formatPeriod(period.periodDescriptor)
+      )
 
       for (const goal of period.goals ?? []) {
         if (goal.isHome) {
@@ -377,7 +388,8 @@ export class NHLGameService {
       type: lastPeriod.periodDescriptor.periodType,
       ...(shootoutSummary && { shootoutSummary }),
       home: { name: homeName, score: homeScore },
-      away: { name: awayName, score: awayScore }
+      away: { name: awayName, score: awayScore },
+      labels
     }
   }
 
