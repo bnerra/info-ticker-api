@@ -51,7 +51,7 @@ export interface NHLGameOutcome {
   lastPeriodType: string // REG | OT | SO
 }
 
-export interface MatchupLine {
+export interface DisplayLine {
   name: string
   summary: string
 }
@@ -103,13 +103,66 @@ export interface NHLGamesCache {
   defenseLeaders: TeamSplit<SkaterLeader[]> | null
   goalieSummary: TeamSplit<GoalieLine[]> | null
   periodByPeriod: PeriodByPeriod | null
-  hotSkaters: TeamSplit<MatchupLine[]> | null
-  goalieMatchup: TeamSplit<MatchupLine[]> | null
+  hotSkaters: TeamSplit<DisplayLine[]> | null
+  goalieMatchup: TeamSplit<DisplayLine[]> | null
+  scoringSummary: TeamSplit<DisplayLine[]>[] | null
 }
 
 // ---------------------------------------------------------------------------
 // Pure helpers (no class state, easy to test on their own)
 // ---------------------------------------------------------------------------
+
+// Standings only change when games end, so don't re-download them every poll.
+const STANDINGS_TTL_MS = 10 * 60 * 1000 // 10 minutes
+const CATEGORY_LABELS: Record<string, string> = {
+  points: 'PTS',
+  goals: 'G',
+  assists: 'A'
+}
+const GOALS_PER_PAGE = 3
+const PERIOD_LABELS = ['1ST', '2ND', '3RD']
+
+// chunk([a, b, c, d, e], 3) -> [[a, b, c], [d, e]]
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+
+  return chunks
+}
+
+// { number: 2, periodType: 'REG' } -> "2ND"
+// { number: 4, periodType: 'OT' }  -> "OT"
+// { number: 5, periodType: 'OT' }  -> "2OT" (playoffs)
+// { number: 5, periodType: 'SO' }  -> "SO"
+function formatPeriod (periodDescriptor: any): string {
+  if (!periodDescriptor?.number) return ''
+
+  const { number, periodType } = periodDescriptor
+
+  if (periodType === 'SO') return 'SO'
+
+  if (periodType === 'OT') {
+    const overtimeNumber = number - 3
+    return overtimeNumber > 1 ? `${overtimeNumber}OT` : 'OT'
+  }
+
+  return PERIOD_LABELS[number - 1] ?? `${number}TH`
+}
+
+function formatGoalLine(goal: any, periodLabel: string): DisplayLine {
+  const tags: string[] = []
+
+  if (goal.strength === 'pp') tags.push('PP')
+  if (goal.strength === 'sh') tags.push('SH')
+  if (goal.goalModifier?.includes('empty-net')) tags.push('EN')
+  
+  return {
+    name: `${goal.name.default} (${goal.goalsToDate})`,
+    summary: [periodLabel, goal.timeInPeriod, ...tags].join(' ')
+  }
+}
 
 // "58:42" -> 3522
 function toiToSeconds(toi?: string): number {
@@ -128,14 +181,6 @@ function formatGoalieSummary(player: Omit<GoalieLine, 'summary'>): string {
   return `${player.saves}/${player.shotsAgainst} ${player.goalsAgainst}GA ${player.savePctg}(SV%)`
 }
 
-// Standings only change when games end, so don't re-download them every poll.
-const STANDINGS_TTL_MS = 10 * 60 * 1000 // 10 minutes
-const CATEGORY_LABELS: Record<string, string> = {
-  points: 'PTS',
-  goals: 'G',
-  assists: 'A'
-}
-
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
@@ -151,7 +196,8 @@ export class NHLGameService {
     goalieSummary: null,
     periodByPeriod: null,
     hotSkaters: null,
-    goalieMatchup: null
+    goalieMatchup: null,
+    scoringSummary: null
   }
 
   private standingsCache: { data: any[]; fetchedAt: number } | null = null
@@ -237,12 +283,12 @@ export class NHLGameService {
       })
   }
 
-  getHotSkaters(matchup: any): TeamSplit<MatchupLine[]> | null {
+  getHotSkaters(matchup: any): TeamSplit<DisplayLine[]> | null {
     const leaders: any[] = matchup?.skaterComparison?.leaders ?? []
 
     if (!leaders.length) return null
 
-    const toLine = (player: any, category: string): MatchupLine => ({
+    const toLine = (player: any, category: string): DisplayLine => ({
       name: player.name.default,
       summary: `${player.value} ${CATEGORY_LABELS[category] ?? category} (L5)`
     })
@@ -253,12 +299,12 @@ export class NHLGameService {
     }
   }
 
-  getGoalieMatchup(matchup: any): TeamSplit<MatchupLine[]> | null {
+  getGoalieMatchup(matchup: any): TeamSplit<DisplayLine[]> | null {
     const comparison = matchup?.goalieComparison
 
     if (!comparison) return null
 
-    const toLine = (player: any): MatchupLine => ({
+    const toLine = (player: any): DisplayLine => ({
       name: player.name.default,
       summary: `${player.record} ${player.gaa.toFixed(2)} GAA ${player.savePctg.toFixed(3).replace(/^0/, '')} SV%`
     })
@@ -335,6 +381,42 @@ export class NHLGameService {
     }
   }
 
+  getScoringSummary(summary: any): TeamSplit<DisplayLine[]>[] | null {
+    const away: DisplayLine[] = []
+    const home: DisplayLine[] = []
+
+    for (const period of summary?.scoring ?? []) {
+      const label = formatPeriod(period.periodDescriptor)
+
+      for (const goal of period.goals ?? []) {
+        const line = formatGoalLine(goal, label)
+
+        if (goal.isHome) {
+          home.push(line)
+        } else {
+          away.push(line)
+        }
+      }
+    }
+
+    if (!away.length && !home.length) return null
+
+    const awayPages = chunk(away, GOALS_PER_PAGE)
+    const homePages = chunk(home, GOALS_PER_PAGE)
+    const pageCount = Math.max(awayPages.length, homePages.length)
+
+    const pages: TeamSplit<DisplayLine[]>[] = []
+
+    for (let i = 0; i < pageCount; i++) {
+      pages.push({
+        away: awayPages[i] ?? awayPages.at(-1) ?? [],
+        home: homePages[i] ?? homePages.at(-1) ?? []
+      })
+    }
+
+    return pages
+  }
+
   // Fills the secondary-module data (leaders, goalies, period scoring) from
   // one game. Called with the live game when one is on, otherwise the last game.
   updateGameStats(boxscore: any, landing: any) {
@@ -366,6 +448,8 @@ export class NHLGameService {
       landing.awayTeam.abbrev,
       landing.homeTeam.abbrev
     )
+
+    this.nhlGameCache.scoringSummary = this.getScoringSummary(landing.summary)
   }
 
   async NHLRefresh(): Promise<NHLGamesCache> {
