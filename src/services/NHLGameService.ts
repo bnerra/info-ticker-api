@@ -95,6 +95,23 @@ export interface PeriodByPeriod {
   labels: string[]
 }
 
+export interface GoalEvent {
+  eventId: number
+  teamAbbrev: string
+  isHome: boolean
+  scorer: string
+  goalsToDate: number | null
+  assists: { name: string; assistsToDate: number | null }[]
+  periodLabel: string
+  timeInPeriod: string | null // null for the shootout winner
+  strength: string            // ev | pp | sh
+  goalModifier: string
+  shotType: string | null
+  awayScore: number
+  homeScore: number
+  isShootoutWinner: boolean
+}
+
 export interface NHLGamesCache {
   viewStatus: NHLViewStatus
   nhlCurrentGame: NHLGame | null
@@ -107,6 +124,7 @@ export interface NHLGamesCache {
   hotSkaters: TeamSplit<DisplayLine[]> | null
   goalieMatchup: TeamSplit<DisplayLine[]> | null
   scoringSummary: TeamSplit<DisplayLine[]>[] | null
+  liveGoals: GoalEvent[] | null
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +219,8 @@ export class NHLGameService {
     periodByPeriod: null,
     hotSkaters: null,
     goalieMatchup: null,
-    scoringSummary: null
+    scoringSummary: null,
+    liveGoals: null
   }
 
   private standingsCache: { data: any[]; fetchedAt: number } | null = null
@@ -429,6 +448,104 @@ export class NHLGameService {
     return pages
   }
 
+  getLiveGoals(summary: any): GoalEvent[] {
+    const goalList: GoalEvent[] = []
+
+    for (const period of summary?.scoring ?? []) {
+      const label = formatPeriod(period.periodDescriptor)
+      const isShootout = period.periodDescriptor.periodType === 'SO'
+
+      for (const goal of period.goals ?? []) {
+        const goalEvent: GoalEvent = {
+          eventId: goal.eventId,
+          teamAbbrev: goal.teamAbbrev.default,
+          isHome: goal.isHome,
+          scorer: goal.name.default,
+          goalsToDate: goal.goalsToDate ?? null,
+          assists: (goal.assists ?? []).map((assist: any) => ({name: assist.name.default, assistsToDate: assist.assistsToDate ?? null})),
+          periodLabel: label,
+          timeInPeriod: isShootout ? null : goal.timeInPeriod,
+          strength: goal.strength,
+          goalModifier: goal.goalModifier,
+          shotType: goal.shotType ?? null,
+          awayScore: goal.awayScore,
+          homeScore: goal.homeScore,
+          isShootoutWinner: isShootout,
+        }
+
+        goalList.push(goalEvent)
+      }
+    }
+
+    return goalList
+  }
+
+//   const sample = {
+//   "scoring": [
+//     {
+//       "periodDescriptor": { "number": 1, "periodType": "REG", "maxRegulationPeriods": 3 },
+//       "goals": [
+//         {
+//           "eventId": 151,
+//           "isHome": false,
+//           "name": { "default": "A. Example" },
+//           "teamAbbrev": { "default": "BOS" },
+//           "goalsToDate": 9,
+//           "timeInPeriod": "06:14",
+//           "strength": "pp",
+//           "goalModifier": "none",
+//           "shotType": "wrist",
+//           "assists": [],
+//           "awayScore": 1,
+//           "homeScore": 0
+//         }
+//       ]
+//     },
+//     {
+//       "periodDescriptor": { "number": 2, "periodType": "REG", "maxRegulationPeriods": 3 },
+//       "goals": [
+//         {
+//           "eventId": 798,
+//           "isHome": true,
+//           "name": { "default": "J. Snuggerud" },
+//           "teamAbbrev": { "default": "STL" },
+//           "goalsToDate": 18,
+//           "timeInPeriod": "19:52",
+//           "strength": "ev",
+//           "goalModifier": "none",
+//           "shotType": "snap",
+//           "assists": [
+//             { "name": { "default": "R. Thomas" }, "assistsToDate": 29, "sweaterNumber": 18 }
+//           ],
+//           "awayScore": 2,
+//           "homeScore": 4
+//         }
+//       ]
+//     },
+//     {
+//       "periodDescriptor": { "number": 3, "periodType": "REG", "maxRegulationPeriods": 3 },
+//       "goals": [
+//         {
+//           "eventId": 1012,
+//           "isHome": true,
+//           "name": { "default": "B. Example" },
+//           "teamAbbrev": { "default": "STL" },
+//           "goalsToDate": 4,
+//           "timeInPeriod": "18:47",
+//           "strength": "ev",
+//           "goalModifier": "empty-net",
+//           "shotType": "wrist",
+//           "assists": [],
+//           "awayScore": 2,
+//           "homeScore": 5
+//         }
+//       ]
+//     }
+//   ],
+//   "penalties": [ "..." ],
+//   "shootout": [ "..." ]
+// }
+
   // Fills the secondary-module data (leaders, goalies, period scoring) from
   // one game. Called with the live game when one is on, otherwise the last game.
   updateGameStats(boxscore: any, landing: any) {
@@ -479,11 +596,13 @@ export class NHLGameService {
         this.nhlGameCache.nhlCurrentGame = this.buildGame(boxscore, standings)
         this.nhlGameCache.viewStatus = NHLViewStatus.In_Progress
         this.updateGameStats(boxscore, landing)
+        this.nhlGameCache.liveGoals = this.getLiveGoals(landing.summary)
       } else {
         // Clear it explicitly. The cache persists between refreshes, so
         // without this the finished game would stay "current" forever.
         this.nhlGameCache.nhlCurrentGame = null
         this.nhlGameCache.viewStatus = NHLViewStatus.Concluded
+        this.nhlGameCache.liveGoals = null
       }
 
       // Last completed game. Only drives the stats when nothing is live.
