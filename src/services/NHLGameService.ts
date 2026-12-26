@@ -112,6 +112,14 @@ export interface GoalEvent {
   isShootoutWinner: boolean
 }
 
+export interface DivisionTeam {
+  rank: number
+  abbreviation: string
+  points: number
+  gamesPlayed: number
+  wildcardSpot: number | null
+}
+
 export interface NHLGamesCache {
   viewStatus: NHLViewStatus
   nhlCurrentGame: NHLGame | null
@@ -125,6 +133,7 @@ export interface NHLGamesCache {
   goalieMatchup: TeamSplit<DisplayLine[]> | null
   scoringSummary: TeamSplit<DisplayLine[]>[] | null
   liveGoals: GoalEvent[] | null
+  centralStandings: DivisionTeam[] | null
 }
 
 // ---------------------------------------------------------------------------
@@ -140,6 +149,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 const GOALS_PER_PAGE = 3
 const PERIOD_LABELS = ['1ST', '2ND', '3RD']
+const DIVISION = 'C'
 
 // chunk([a, b, c, d, e], 3) -> [[a, b, c], [d, e]]
 function chunk<T>(items: T[], size: number): T[][] {
@@ -220,7 +230,8 @@ export class NHLGameService {
     hotSkaters: null,
     goalieMatchup: null,
     scoringSummary: null,
-    liveGoals: null
+    liveGoals: null,
+    centralStandings: null
   }
 
   private standingsCache: { data: any[]; fetchedAt: number } | null = null
@@ -480,6 +491,75 @@ export class NHLGameService {
     return goalList
   }
 
+  getDivisionStandings(standings: any[]): DivisionTeam[] | null {
+    const centralDivisionTeams = [...standings].filter((team) => team.divisionAbbrev === DIVISION)
+    const sortedTeams = centralDivisionTeams.sort((a, b) => a.divisionSequence - b.divisionSequence)
+
+    if (!sortedTeams.length) return null
+
+    return sortedTeams.map((team) => ({
+      rank: team.divisionSequence,
+      abbreviation: team.teamAbbrev.default,
+      points: team.points,
+      gamesPlayed: team.gamesPlayed,
+      wildcardSpot:
+        team.divisionSequence > 3 && [1, 2].includes(team.wildcardSequence)
+          ? team.wildcardSequence
+          : null,
+    }))
+  }
+
+//   const standingsSample = [
+//   {
+//     "teamAbbrev": { "default": "STL" },
+//     "teamName": { "default": "St. Louis Blues", "fr": "Blues de St. Louis" },
+//     "conferenceAbbrev": "W",
+//     "divisionAbbrev": "C",
+//     "divisionName": "Central",
+//     "divisionSequence": 5,
+//     "wildcardSequence": 2,
+//     "gamesPlayed": 39,
+//     "points": 46,
+//     "wins": 21,
+//     "losses": 14,
+//     "otLosses": 4,
+//     "streakCode": "W",
+//     "streakCount": 4
+//   },
+//   {
+//     "teamAbbrev": { "default": "MIN" },
+//     "divisionAbbrev": "C",
+//     "divisionSequence": 1,
+//     "wildcardSequence": 0,
+//     "gamesPlayed": 39,
+//     "points": 55
+//   },
+//   {
+//     "teamAbbrev": { "default": "TOR" },
+//     "divisionAbbrev": "A",
+//     "divisionSequence": 2,
+//     "wildcardSequence": 0,
+//     "gamesPlayed": 38,
+//     "points": 50
+//   },
+//   {
+//     "teamAbbrev": { "default": "NSH" },
+//     "divisionAbbrev": "C",
+//     "divisionSequence": 4,
+//     "wildcardSequence": 1,
+//     "gamesPlayed": 37,
+//     "points": 46
+//   },
+//   {
+//     "teamAbbrev": { "default": "CHI" },
+//     "divisionAbbrev": "C",
+//     "divisionSequence": 8,
+//     "wildcardSequence": 9,
+//     "gamesPlayed": 36,
+//     "points": 28
+//   }
+// ]
+
 //   const sample = {
 //   "scoring": [
 //     {
@@ -585,6 +665,7 @@ export class NHLGameService {
     try {
       const { nhlLastId, nhlLiveId, nhlNextId } = await fetchNHLGamePks()
       const standings = await this.getStandings()
+      this.nhlGameCache.centralStandings = this.getDivisionStandings(standings)
 
       // Live game: takes over the primary view and drives the secondary stats.
       if (nhlLiveId) {
