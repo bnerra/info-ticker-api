@@ -63,6 +63,7 @@ export interface SkaterLeader {
   points: number
   sog: number
   toi: string
+  headline: string
   summary: string
 }
 
@@ -205,8 +206,12 @@ function toiToSeconds(toi?: string): number {
   return (minutes || 0) * 60 + (seconds || 0)
 }
 
-function formatSkaterSummary(player: Omit<SkaterLeader, 'summary'>): string {
-  return `${player.goals}G ${player.assists}A ${player.points}pts ${player.sog}sog`
+function formatSkaterHeadline(player: Omit<SkaterLeader, 'summary' | 'headline'>): string {
+  return `${player.points} PTS`
+}
+
+function formatSkaterSummary(player: Omit<SkaterLeader, 'summary' | 'headline'>): string {
+  return `${player.goals}G ${player.assists}A ${player.sog} SOG`
 }
 
 function formatGoalieSummary(player: Omit<GoalieLine, 'summary'>): string {
@@ -313,7 +318,7 @@ export class NHLGameService {
           toi: player.toi ?? '00:00'
         }
 
-        return { ...leader, summary: formatSkaterSummary(leader) }
+        return { ...leader, headline: formatSkaterHeadline(leader), summary: formatSkaterSummary(leader) }
       })
   }
 
