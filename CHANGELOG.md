@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - add live power play state to NHL cache
+- add power play details to NHL cache
 
 ## [1.5.0] - 2026-12-26
 ### Added

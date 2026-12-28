@@ -128,6 +128,16 @@ export interface PowerPlay {
   secondsRemaining: number
 }
 
+export interface PenaltyDetail {
+  playerName: string
+  sweaterNumber: number
+  teamAbbrev: string
+  timeRemaining: string
+  infraction: string
+  duration: number
+  drawnBy: string | null
+}
+
 export interface NHLGamesCache {
   viewStatus: NHLViewStatus
   nhlCurrentGame: NHLGame | null
@@ -143,6 +153,7 @@ export interface NHLGamesCache {
   liveGoals: GoalEvent[] | null
   centralStandings: DivisionTeam[] | null
   powerPlay: PowerPlay | null
+  powerPlayDetails: PenaltyDetail[] | null
 }
 
 // ---------------------------------------------------------------------------
@@ -170,10 +181,6 @@ function chunk<T>(items: T[], size: number): T[][] {
   return chunks
 }
 
-// { number: 2, periodType: 'REG' } -> "2ND"
-// { number: 4, periodType: 'OT' }  -> "OT"
-// { number: 5, periodType: 'OT' }  -> "2OT" (playoffs)
-// { number: 5, periodType: 'SO' }  -> "SO"
 function formatPeriod (periodDescriptor: any): string {
   if (!periodDescriptor?.number) return ''
 
@@ -226,6 +233,28 @@ function formatGoalieSummary(player: Omit<GoalieLine, 'summary'>): string {
   return `${player.saves}/${player.shotsAgainst} ${player.goalsAgainst}GA ${player.savePctg}(SV%)`
 }
 
+// "high-sticking" -> "High sticking"
+function formatInfraction(descKey?: string): string {
+  if (!descKey) return 'Penalty'
+  const words = descKey.replace(/-/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+// { firstName: { default: "Mason" }, lastName: { default: "McTavish" } } -> "M. McTavish"
+function shortName(person: any): string | null {
+  const first = person?.firstName?.default
+  const last = person?.lastName?.default
+  if (!last) return null
+  return first ? `${first.charAt(0)}. ${last}` : last
+}
+
+// 70 -> "1:10"
+function formatSeconds(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
@@ -245,7 +274,8 @@ export class NHLGameService {
     scoringSummary: null,
     liveGoals: null,
     centralStandings: null,
-    powerPlay: null
+    powerPlay: null,
+    powerPlayDetails: null
   }
 
   private standingsCache: { data: any[]; fetchedAt: number } | null = null
@@ -524,141 +554,55 @@ export class NHLGameService {
   }
 
   getPowerPlay(situation: any): PowerPlay | null {
-  if (!situation) return null
+    if (!situation) return null
 
-  const { homeTeam, awayTeam } = situation
-  const homeOnPP = homeTeam?.situationDescriptions?.includes('PP')
-  const awayOnPP = awayTeam?.situationDescriptions?.includes('PP')
+    const { homeTeam, awayTeam } = situation
+    const homeOnPP = homeTeam?.situationDescriptions?.includes('PP')
+    const awayOnPP = awayTeam?.situationDescriptions?.includes('PP')
 
-  if (!homeOnPP && !awayOnPP) return null
+    if (!homeOnPP && !awayOnPP) return null
 
-  const pp = homeOnPP ? homeTeam : awayTeam
-  const other = homeOnPP ? awayTeam : homeTeam
+    const pp = homeOnPP ? homeTeam : awayTeam
+    const other = homeOnPP ? awayTeam : homeTeam
 
-  return {
-    teamAbbrev: pp.abbrev,
-    strength: `${pp.strength}v${other.strength}`,
-    timeRemaining: situation.timeRemaining,
-    secondsRemaining: situation.secondsRemaining
+    return {
+      teamAbbrev: pp.abbrev,
+      strength: `${pp.strength}v${other.strength}`,
+      timeRemaining: situation.timeRemaining,
+      secondsRemaining: situation.secondsRemaining
+    }
   }
-}
 
-//   const standingsSample = [
-//   {
-//     "teamAbbrev": { "default": "STL" },
-//     "teamName": { "default": "St. Louis Blues", "fr": "Blues de St. Louis" },
-//     "conferenceAbbrev": "W",
-//     "divisionAbbrev": "C",
-//     "divisionName": "Central",
-//     "divisionSequence": 5,
-//     "wildcardSequence": 2,
-//     "gamesPlayed": 39,
-//     "points": 46,
-//     "wins": 21,
-//     "losses": 14,
-//     "otLosses": 4,
-//     "streakCode": "W",
-//     "streakCount": 4
-//   },
-//   {
-//     "teamAbbrev": { "default": "MIN" },
-//     "divisionAbbrev": "C",
-//     "divisionSequence": 1,
-//     "wildcardSequence": 0,
-//     "gamesPlayed": 39,
-//     "points": 55
-//   },
-//   {
-//     "teamAbbrev": { "default": "TOR" },
-//     "divisionAbbrev": "A",
-//     "divisionSequence": 2,
-//     "wildcardSequence": 0,
-//     "gamesPlayed": 38,
-//     "points": 50
-//   },
-//   {
-//     "teamAbbrev": { "default": "NSH" },
-//     "divisionAbbrev": "C",
-//     "divisionSequence": 4,
-//     "wildcardSequence": 1,
-//     "gamesPlayed": 37,
-//     "points": 46
-//   },
-//   {
-//     "teamAbbrev": { "default": "CHI" },
-//     "divisionAbbrev": "C",
-//     "divisionSequence": 8,
-//     "wildcardSequence": 9,
-//     "gamesPlayed": 36,
-//     "points": 28
-//   }
-// ]
+  getPowerPlayDetails(landing: any, powerPlay: PowerPlay | null): PenaltyDetail[] | null {
+    if (!powerPlay) return null
 
-//   const sample = {
-//   "scoring": [
-//     {
-//       "periodDescriptor": { "number": 1, "periodType": "REG", "maxRegulationPeriods": 3 },
-//       "goals": [
-//         {
-//           "eventId": 151,
-//           "isHome": false,
-//           "name": { "default": "A. Example" },
-//           "teamAbbrev": { "default": "BOS" },
-//           "goalsToDate": 9,
-//           "timeInPeriod": "06:14",
-//           "strength": "pp",
-//           "goalModifier": "none",
-//           "shotType": "wrist",
-//           "assists": [],
-//           "awayScore": 1,
-//           "homeScore": 0
-//         }
-//       ]
-//     },
-//     {
-//       "periodDescriptor": { "number": 2, "periodType": "REG", "maxRegulationPeriods": 3 },
-//       "goals": [
-//         {
-//           "eventId": 798,
-//           "isHome": true,
-//           "name": { "default": "J. Snuggerud" },
-//           "teamAbbrev": { "default": "STL" },
-//           "goalsToDate": 18,
-//           "timeInPeriod": "19:52",
-//           "strength": "ev",
-//           "goalModifier": "none",
-//           "shotType": "snap",
-//           "assists": [
-//             { "name": { "default": "R. Thomas" }, "assistsToDate": 29, "sweaterNumber": 18 }
-//           ],
-//           "awayScore": 2,
-//           "homeScore": 4
-//         }
-//       ]
-//     },
-//     {
-//       "periodDescriptor": { "number": 3, "periodType": "REG", "maxRegulationPeriods": 3 },
-//       "goals": [
-//         {
-//           "eventId": 1012,
-//           "isHome": true,
-//           "name": { "default": "B. Example" },
-//           "teamAbbrev": { "default": "STL" },
-//           "goalsToDate": 4,
-//           "timeInPeriod": "18:47",
-//           "strength": "ev",
-//           "goalModifier": "empty-net",
-//           "shotType": "wrist",
-//           "assists": [],
-//           "awayScore": 2,
-//           "homeScore": 5
-//         }
-//       ]
-//     }
-//   ],
-//   "penalties": [ "..." ],
-//   "shootout": [ "..." ]
-// }
+    const shortHanded = landing.homeTeam.abbrev === powerPlay.teamAbbrev ? 'awayTeam' : 'homeTeam'
+    const shortHandedAbbrev = landing[shortHanded].abbrev
+    const penaltyBox = landing.summary?.iceSurface?.[shortHanded]?.penaltyBox ?? []
+
+    if (penaltyBox.length === 0) return null
+
+    const allPenalties = (landing.summary?.penalties ?? []).flatMap((period: any) => period.penalties ?? [])
+
+    return penaltyBox.map((player: any) => {
+      const penalty = allPenalties
+        .filter((p: any) =>
+          p.teamAbbrev?.default === shortHandedAbbrev &&
+          p.committedByPlayer?.sweaterNumber === player.sweaterNumber
+        )
+        .at(-1)
+
+      return {
+        playerName: player.name.default,
+        sweaterNumber: player.sweaterNumber,
+        teamAbbrev: shortHandedAbbrev,
+        timeRemaining: formatSeconds(player.secondsRemaining ?? 0),
+        infraction: formatInfraction(penalty?.descKey),
+        duration: penalty?.duration ?? 2,
+        drawnBy: shortName(penalty?.drawnBy)
+      }
+    })
+  }
 
   // Fills the secondary-module data (leaders, goalies, period scoring) from
   // one game. Called with the live game when one is on, otherwise the last game.
@@ -713,12 +657,15 @@ export class NHLGameService {
         this.updateGameStats(boxscore, landing)
         this.nhlGameCache.liveGoals = this.getLiveGoals(landing.summary)
         this.nhlGameCache.powerPlay = this.getPowerPlay(landing.situation)
+        this.nhlGameCache.powerPlayDetails = this.getPowerPlayDetails(landing, this.nhlGameCache.powerPlay)
       } else {
         // Clear it explicitly. The cache persists between refreshes, so
         // without this the finished game would stay "current" forever.
         this.nhlGameCache.nhlCurrentGame = null
         this.nhlGameCache.viewStatus = NHLViewStatus.Concluded
         this.nhlGameCache.liveGoals = null
+        this.nhlGameCache.powerPlay = null
+        this.nhlGameCache.powerPlayDetails = null
       }
 
       // Last completed game. Only drives the stats when nothing is live.
