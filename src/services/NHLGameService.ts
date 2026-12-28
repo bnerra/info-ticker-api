@@ -121,6 +121,13 @@ export interface DivisionTeam {
   wildcardSpot: number | null
 }
 
+export interface PowerPlay {
+  teamAbbrev: string
+  strength: string
+  timeRemaining: string
+  secondsRemaining: number
+}
+
 export interface NHLGamesCache {
   viewStatus: NHLViewStatus
   nhlCurrentGame: NHLGame | null
@@ -135,6 +142,7 @@ export interface NHLGamesCache {
   scoringSummary: TeamSplit<DisplayLine[]>[] | null
   liveGoals: GoalEvent[] | null
   centralStandings: DivisionTeam[] | null
+  powerPlay: PowerPlay | null
 }
 
 // ---------------------------------------------------------------------------
@@ -236,7 +244,8 @@ export class NHLGameService {
     goalieMatchup: null,
     scoringSummary: null,
     liveGoals: null,
-    centralStandings: null
+    centralStandings: null,
+    powerPlay: null
   }
 
   private standingsCache: { data: any[]; fetchedAt: number } | null = null
@@ -514,6 +523,26 @@ export class NHLGameService {
     }))
   }
 
+  getPowerPlay(situation: any): PowerPlay | null {
+  if (!situation) return null
+
+  const { homeTeam, awayTeam } = situation
+  const homeOnPP = homeTeam?.situationDescriptions?.includes('PP')
+  const awayOnPP = awayTeam?.situationDescriptions?.includes('PP')
+
+  if (!homeOnPP && !awayOnPP) return null
+
+  const pp = homeOnPP ? homeTeam : awayTeam
+  const other = homeOnPP ? awayTeam : homeTeam
+
+  return {
+    teamAbbrev: pp.abbrev,
+    strength: `${pp.strength}v${other.strength}`,
+    timeRemaining: situation.timeRemaining,
+    secondsRemaining: situation.secondsRemaining
+  }
+}
+
 //   const standingsSample = [
 //   {
 //     "teamAbbrev": { "default": "STL" },
@@ -683,6 +712,7 @@ export class NHLGameService {
         this.nhlGameCache.viewStatus = NHLViewStatus.In_Progress
         this.updateGameStats(boxscore, landing)
         this.nhlGameCache.liveGoals = this.getLiveGoals(landing.summary)
+        this.nhlGameCache.powerPlay = this.getPowerPlay(landing.situation)
       } else {
         // Clear it explicitly. The cache persists between refreshes, so
         // without this the finished game would stay "current" forever.
